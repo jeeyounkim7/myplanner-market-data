@@ -136,7 +136,7 @@ def main():
         except Exception as e:
             # 이미 필요한 해의 일정이 들어 있으면 이번 달 실패는 경고만 (다음 달에 다시 시도)
             today = dt.date.today()
-            need = [today.year] + ([today.year + 1] if today.month >= 11 else [])
+            need = [today.year + 1] if today.month >= 11 else [today.year]
             have = {int(x['d'][:4]) for x in ev if x['k'] == key}
             if all(y in have for y in need):
                 report.append(f'{key}: 이번엔 못 읽음({e}) - 필요한 {need}년 일정은 이미 있어서 괜찮음')
