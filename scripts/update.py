@@ -46,7 +46,7 @@ def fomc(src=None):
     parts = re.split(r'(\d{4}) FOMC Meetings', t)
     for i in range(1, len(parts) - 1, 2):
         y = int(parts[i]); seg = parts[i + 1]
-        for m in re.finditer(r'\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan/Feb|Apr/May|Jul/Aug|Oct/Nov|Nov/Dec)\s+(\d{1,2})(?:\s*-\s*(\d{1,2}))?\b(?!\s*,\s*\d{4})(?!\*?\s*\((?:unscheduled|notation))', seg, re.I):
+        for m in re.finditer(r'\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan/Feb|Apr/May|Jul/Aug|Oct/Nov|Nov/Dec)\s+(\d{1,2})\s*-\s*(\d{1,2})\b(?!\s*,\s*\d{4})(?!\*?\s*\((?:unscheduled|notation))', seg, re.I):
             mo, d1, d2 = m.group(1), int(m.group(2)), m.group(3)
             if '/' in mo:
                 a, b = mo.lower().split('/')
@@ -131,10 +131,17 @@ def main():
             got = fn()
             ev, years = merge(ev, got, key, mn)
             if not years:
-                raise RuntimeError(f'{key}: 읽은 날짜가 너무 적음 ({len(got)}개) - 사이트 모양이 바뀐 듯')
+                raise RuntimeError(f'읽은 날짜가 너무 적음 ({len(got)}개) - 사이트 모양이 바뀐 듯')
             report.append(f'{key}: OK {years}')
         except Exception as e:
-            fails.append(f'{key}: {e}')
+            # 이미 필요한 해의 일정이 들어 있으면 이번 달 실패는 경고만 (다음 달에 다시 시도)
+            today = dt.date.today()
+            need = [today.year] + ([today.year + 1] if today.month >= 11 else [])
+            have = {int(x['d'][:4]) for x in ev if x['k'] == key}
+            if all(y in have for y in need):
+                report.append(f'{key}: 이번엔 못 읽음({e}) - 필요한 {need}년 일정은 이미 있어서 괜찮음')
+            else:
+                fails.append(f'{key}: {e} (없는 해: {[y for y in need if y not in have]})')
     today = dt.date.today()
     ev = [e for e in ev if e['d'] >= f'{today.year - 1}-01-01']
     ev.sort(key=lambda e: (e['d'], e['k']))
