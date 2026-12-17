@@ -1,0 +1,44 @@
+name: 주식 일정 업데이트
+on:
+  schedule:
+    - cron: '0 0 1 * *'   # 매달 1일 오전 9시(한국시간)
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  issues: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 공식 일정 읽기
+        id: run
+        continue-on-error: true
+        run: python3 scripts/update.py
+      - name: 저장 (바뀐 게 있으면 올리기)
+        id: save
+        run: |
+          git config user.name "myplanner-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          CHANGED=$(git diff -U0 data/market.json | grep -E '^[+-] *\{"d"' | head -40 || true)
+          echo "changed<<EOF" >> $GITHUB_OUTPUT; echo "$CHANGED" >> $GITHUB_OUTPUT; echo "EOF" >> $GITHUB_OUTPUT
+          git add data/market.json
+          git commit -m "주식 일정 확인 $(date -u +%Y-%m-%d)" || echo "변경 없음"
+          git push
+      - name: 이메일 알림 (일정이 바뀌었을 때)
+        if: steps.save.outputs.changed != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ steps.save.outputs.changed }}
+        run: |
+          gh issue create --title "📈 주식 일정이 바뀌었어요 ($(date -u +%Y-%m))" --body "$(printf '앱 사용자 달력에 자동으로 반영돼요.\n\n```\n%s\n```' "$BODY")"
+      - name: 이메일 알림 (실패했을 때)
+        if: steps.run.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "⚠️ 주식 일정 확인 실패 ($(date -u +%Y-%m))" --body "일부 공식 사이트를 읽지 못했어요. 예전 날짜는 그대로 남아 있어서 틀린 날짜가 올라가지는 않았어요. Claude에게 '주식 일정 알림 왔어, 고쳐줘'라고 말해 주세요. 실행 기록: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          exit 1
