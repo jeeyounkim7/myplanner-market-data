@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""한줄뉴스: NAVER API HUB 뉴스 검색으로 분야별 주요 뉴스를 모아 data/news.json에 저장한다.
+
+- 같은 사건 기사는 하나로 묶고, 묶인 기사 수를 n(외 N건)으로 남긴다.
+- 대표 기사: 가장 먼저 보도된 기사 → 주요 언론사 → 더 구체적인(긴) 제목.
+- 순서: 묶인 기사 수가 많을수록, 최신일수록 위.
+- 제목·언론사·시간·링크만 저장한다(본문·요약 없음).
+"""
+import html, json, os, re, sys, time, urllib.parse, urllib.request
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+
+KST = timezone(timedelta(hours=9))
+URL = "https://naverapihub.apigw.ntruss.com/search/v1/news"
+OUT = os.path.join(os.path.dirname(__file__), "..", "data", "news.json")
+
+TABS = {
+    "경제": ["경제", "증시", "코스피", "환율", "금리", "물가", "기업 실적"],
+    "사회": ["사회", "사건", "사고", "경찰", "검찰", "법원", "화재"],
+    "부동산": ["부동산", "아파트", "집값", "전세", "분양", "청약"],
+    "생활": ["생활", "날씨", "건강", "여행", "소비자", "교통"],
+}
+PER_TAB = 30
+HOURS = 24
+
+OUTLETS = {
+    "yna.co.kr": "연합뉴스", "yonhapnewstv.co.kr": "연합뉴스TV", "newsis.com": "뉴시스", "news1.kr": "뉴스1",
+    "chosun.com": "조선일보", "joongang.co.kr": "중앙일보", "donga.com": "동아일보", "hani.co.kr": "한겨레",
+    "khan.co.kr": "경향신문", "hankookilbo.com": "한국일보", "kmib.co.kr": "국민일보", "seoul.co.kr": "서울신문",
+    "segye.com": "세계일보", "munhwa.com": "문화일보", "hankyung.com": "한국경제", "mk.co.kr": "매일경제",
+    "sedaily.com": "서울경제", "edaily.co.kr": "이데일리", "mt.co.kr": "머니투데이", "fnnews.com": "파이낸셜뉴스",
+    "asiae.co.kr": "아시아경제", "heraldcorp.com": "헤럴드경제", "biz.chosun.com": "조선비즈", "chosunbiz.com": "조선비즈",
+    "etoday.co.kr": "이투데이", "news.kbs.co.kr": "KBS", "kbs.co.kr": "KBS", "imnews.imbc.com": "MBC",
+    "mbc.co.kr": "MBC", "news.sbs.co.kr": "SBS", "sbs.co.kr": "SBS", "ytn.co.kr": "YTN", "jtbc.co.kr": "JTBC",
+    "news.jtbc.co.kr": "JTBC", "mbn.co.kr": "MBN", "tvchosun.com": "TV조선", "ichannela.com": "채널A",
+    "nocutnews.co.kr": "노컷뉴스", "ohmynews.com": "오마이뉴스", "pressian.com": "프레시안", "zdnet.co.kr": "지디넷코리아",
+    "etnews.com": "전자신문", "dt.co.kr": "디지털타임스", "ajunews.com": "아주경제", "inews24.com": "아이뉴스24",
+    "newspim.com": "뉴스핌", "bizwatch.co.kr": "비즈워치", "joseilbo.com": "조세일보", "kukinews.com": "쿠키뉴스",
+    "nownews.seoul.co.kr": "나우뉴스", "dailian.co.kr": "데일리안", "mediatoday.co.kr": "미디어오늘",
+    "koreaherald.com": "코리아헤럴드", "koreatimes.co.kr": "코리아타임스", "sisajournal.com": "시사저널",
+    "hankyung.com/economy": "한국경제", "kyeongin.com": "경인일보", "busan.com": "부산일보", "kookje.co.kr": "국제신문",
+    "imaeil.com": "매일신문", "yeongnam.com": "영남일보", "kwnews.co.kr": "강원일보", "jjan.kr": "전북일보",
+}
+PRIORITY = ["연합뉴스", "KBS", "MBC", "SBS", "YTN", "JTBC", "뉴시스", "뉴스1", "조선일보", "중앙일보", "동아일보",
+            "한겨레", "경향신문", "한국경제", "매일경제", "서울경제", "한국일보", "국민일보", "서울신문", "세계일보"]
+
+
+def outlet(url):
+    host = urllib.parse.urlparse(url).netloc.lower().split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    parts = host.split(".")
+    for i in range(len(parts) - 1):
+        d = ".".join(parts[i:])
+        if d in OUTLETS:
+            return OUTLETS[d]
+    return host or "알 수 없음"
+
+
+def clean(t):
+    t = re.sub(r"</?b>", "", t)
+    return html.unescape(t).replace("\u00a0", " ").strip()
+
+
+def norm(t):
+    t = re.sub(r"\[[^\]]*\]|\([^)]*\)|【[^】]*】|<[^>]*>", " ", t)
+    t = re.sub(r"(속보|단독|종합|포토|영상|사진|1보|2보)", " ", t)
+    return re.sub(r"[^0-9A-Za-z가-힣]", "", t).lower()
+
+
+def grams(s):
+    return {s[i:i + 2] for i in range(len(s) - 1)} or {s}
+
+
+def similar(a, b):
+    if not a or not b:
+        return False
+    inter = len(a & b)
+    return inter / min(len(a), len(b)) >= 0.6 or inter / len(a | b) >= 0.45
+
+
+def call(q, cid, sec):
+    qs = urllib.parse.urlencode({"query": q, "display": 100, "sort": "date"})
+    req = urllib.request.Request(f"{URL}?{qs}", headers={
+        "X-NCP-APIGW-API-KEY-ID": cid, "X-NCP-APIGW-API-KEY": sec, "User-Agent": "myplanner-news"})
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.load(r).get("items", [])
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise SystemExit(f"인증 실패({e.code}): NAVER_CLIENT_ID / NAVER_CLIENT_SECRET을 확인해 주세요. {e.read()[:200]!r}")
+            if i == 2:
+                raise
+        except Exception:
+            if i == 2:
+                raise
+        time.sleep(2)
+
+
+def build_tab(words, cid, sec, now):
+    seen, arts = set(), []
+    for w in words:
+        for it in call(w, cid, sec):
+            try:
+                d = parsedate_to_datetime(it["pubDate"]).astimezone(KST)
+            except Exception:
+                continue
+            if now - d > timedelta(hours=HOURS) or d > now + timedelta(minutes=10):
+                continue
+            o = it.get("originallink") or it.get("link")
+            u = it.get("link") if "n.news.naver.com" in (it.get("link") or "") else o
+            key = u or o
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            t = clean(it.get("title", ""))
+            nt = norm(t)
+            if len(nt) < 6:
+                continue
+            arts.append({"t": t, "s": outlet(o), "u": u, "d": d, "g": grams(nt)})
+        time.sleep(0.2)
+    # 묶기: 이른 기사부터 넣어서, 비슷한 제목은 같은 묶음으로
+    arts.sort(key=lambda a: a["d"])
+    groups = []
+    for a in arts:
+        for g in groups:
+            if any(similar(a["g"], b["g"]) for b in g[:8]):
+                g.append(a)
+                break
+        else:
+            groups.append([a])
+
+    def rep(g):
+        first = g[0]["d"]
+        cands = [a for a in g if a["d"] - first <= timedelta(minutes=5)]
+        return min(cands, key=lambda a: (a["d"], PRIORITY.index(a["s"]) if a["s"] in PRIORITY else 99, -len(a["t"])))
+
+    out = []
+    for g in groups:
+        r = rep(g)
+        latest = max(a["d"] for a in g)
+        age = (now - latest).total_seconds() / 3600
+        outlets = len({a["s"] for a in g})
+        score = outlets * 3 + len(g) - age * 0.6
+        out.append((score, {"t": r["t"], "s": r["s"], "u": r["u"], "d": r["d"].strftime("%Y-%m-%dT%H:%M"),
+                            "n": len(g) - 1}))
+    out.sort(key=lambda x: -x[0])
+    return [x[1] for x in out[:PER_TAB]]
+
+
+def main():
+    cid, sec = os.environ.get("NAVER_CLIENT_ID", "").strip(), os.environ.get("NAVER_CLIENT_SECRET", "").strip()
+    if not cid or not sec:
+        raise SystemExit("NAVER_CLIENT_ID / NAVER_CLIENT_SECRET이 비어 있어요.")
+    now = datetime.now(KST)
+    tabs = {}
+    for name, words in TABS.items():
+        tabs[name] = build_tab(words, cid, sec, now)
+        print(name, len(tabs[name]), file=sys.stderr)
+    if sum(len(v) for v in tabs.values()) < 20:
+        raise SystemExit("뉴스를 거의 못 가져왔어요. 예전 파일을 그대로 둡니다.")
+    data = {"updated": now.strftime("%Y-%m-%dT%H:%M"), "tabs": tabs}
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+
+
+if __name__ == "__main__":
+    main()
