@@ -47,6 +47,11 @@ OUTLETS = {
     "hellodd.com": "헬로디디", "economist.co.kr": "이코노미스트", "sisain.co.kr": "시사IN", "womaneconomy.co.kr": "여성경제신문",
     "newdaily.co.kr": "뉴데일리", "mediapen.com": "미디어펜", "breaknews.com": "브레이크뉴스", "polinews.co.kr": "폴리뉴스",
     "ksilbo.co.kr": "경상일보", "knnews.co.kr": "경남신문", "joongdo.co.kr": "중도일보", "daejonilbo.com": "대전일보",
+    "newsprime.co.kr": "프라임경제", "hansbiz.co.kr": "한스경제", "sejungilbo.com": "세정일보", "job-post.co.kr": "잡포스트",
+    "newstomato.com": "뉴스토마토", "dnews.co.kr": "대한경제", "kpinews.kr": "KPI뉴스", "enewstoday.co.kr": "이뉴스투데이",
+    "straightnews.co.kr": "스트레이트뉴스", "seoulwire.com": "서울와이어", "ntoday.co.kr": "뉴스투데이", "metroseoul.co.kr": "메트로신문",
+    "wowtv.co.kr": "한국경제TV", "sentv.co.kr": "서울경제TV", "mtn.co.kr": "머니투데이방송", "news.mtn.co.kr": "머니투데이방송",
+    "ytn.co.kr": "YTN", "obsnews.co.kr": "OBS", "tbs.seoul.kr": "TBS", "kado.net": "강원도민일보", "gukjenews.com": "국제뉴스",
     "imaeil.com": "매일신문", "yeongnam.com": "영남일보", "kwnews.co.kr": "강원일보", "jjan.kr": "전북일보",
 }
 PRIORITY = ["연합뉴스", "KBS", "MBC", "SBS", "YTN", "JTBC", "뉴시스", "뉴스1", "조선일보", "중앙일보", "동아일보",
