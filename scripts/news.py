@@ -39,6 +39,14 @@ OUTLETS = {
     "nownews.seoul.co.kr": "나우뉴스", "dailian.co.kr": "데일리안", "mediatoday.co.kr": "미디어오늘",
     "koreaherald.com": "코리아헤럴드", "koreatimes.co.kr": "코리아타임스", "sisajournal.com": "시사저널",
     "hankyung.com/economy": "한국경제", "kyeongin.com": "경인일보", "busan.com": "부산일보", "kookje.co.kr": "국제신문",
+    "hankooki.com": "한국일보", "viva100.com": "브릿지경제", "newsmap.co.kr": "뉴스맵", "cnbnews.com": "CNB뉴스",
+    "spochoo.com": "스포츠춘추", "public25.com": "퍼블릭뉴스", "newslock.co.kr": "뉴스락", "wikileaks-kr.org": "위키리크스한국",
+    "nate.com": "네이트", "sportschosun.com": "스포츠조선", "osen.co.kr": "OSEN", "xportsnews.com": "엑스포츠뉴스",
+    "starnewskorea.com": "스타뉴스", "sportalkorea.com": "스포탈코리아", "dailypharm.com": "데일리팜", "medicaltimes.com": "메디칼타임즈",
+    "ebn.co.kr": "EBN", "thebell.co.kr": "더벨", "investchosun.com": "인베스트조선", "bloter.net": "블로터", "the-pr.co.kr": "더피알",
+    "hellodd.com": "헬로디디", "economist.co.kr": "이코노미스트", "sisain.co.kr": "시사IN", "womaneconomy.co.kr": "여성경제신문",
+    "newdaily.co.kr": "뉴데일리", "mediapen.com": "미디어펜", "breaknews.com": "브레이크뉴스", "polinews.co.kr": "폴리뉴스",
+    "ksilbo.co.kr": "경상일보", "knnews.co.kr": "경남신문", "joongdo.co.kr": "중도일보", "daejonilbo.com": "대전일보",
     "imaeil.com": "매일신문", "yeongnam.com": "영남일보", "kwnews.co.kr": "강원일보", "jjan.kr": "전북일보",
 }
 PRIORITY = ["연합뉴스", "KBS", "MBC", "SBS", "YTN", "JTBC", "뉴시스", "뉴스1", "조선일보", "중앙일보", "동아일보",
@@ -54,7 +62,7 @@ def outlet(url):
         d = ".".join(parts[i:])
         if d in OUTLETS:
             return OUTLETS[d]
-    return host or "알 수 없음"
+    return parts[-3] if len(parts) >= 3 and parts[-2] in ("co", "or", "ne", "go") else (parts[-2] if len(parts) >= 2 else host)
 
 
 def clean(t):
@@ -133,8 +141,10 @@ def build_tab(words, cid, sec, now):
 
     def rep(g):
         first = g[0]["d"]
-        cands = [a for a in g if a["d"] - first <= timedelta(minutes=5)]
-        return min(cands, key=lambda a: (a["d"], PRIORITY.index(a["s"]) if a["s"] in PRIORITY else 99, -len(a["t"])))
+        # 먼저 보도된 쪽(30분 안)에서, 이름이 알려진 언론사 → 주요 언론사 → 더 이른 기사 → 더 구체적인 제목
+        cands = [a for a in g if a["d"] - first <= timedelta(minutes=30)]
+        return min(cands, key=lambda a: (a["s"] not in OUTLETS.values(),
+                                         PRIORITY.index(a["s"]) if a["s"] in PRIORITY else 99, a["d"], -len(a["t"])))
 
     out = []
     for g in groups:
@@ -142,7 +152,8 @@ def build_tab(words, cid, sec, now):
         latest = max(a["d"] for a in g)
         age = (now - latest).total_seconds() / 3600
         outlets = len({a["s"] for a in g})
-        score = outlets * 3 + len(g) - age * 0.6
+        known = len({a["s"] for a in g if a["s"] in OUTLETS.values()})
+        score = outlets * 2 + known * 2 + len(g) - age * 0.6
         out.append((score, {"t": r["t"], "s": r["s"], "u": r["u"], "d": r["d"].strftime("%Y-%m-%dT%H:%M"),
                             "n": len(g) - 1}))
     out.sort(key=lambda x: -x[0])
