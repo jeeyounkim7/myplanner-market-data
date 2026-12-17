@@ -146,6 +146,12 @@ def main():
     ev = [e for e in ev if e['d'] >= f'{today.year - 1}-01-01']
     ev.sort(key=lambda e: (e['d'], e['k']))
     after = json.dumps(ev, ensure_ascii=False)
+    old_set = {(e['d'], e['k']) for e in json.loads(before)}
+    new_set = {(e['d'], e['k']) for e in ev}
+    names = {'fomc': 'FOMC', 'bok': '한국은행 금리', 'cpi': '미국 CPI', 'nfp': '미국 고용'}
+    lines = [f"+ 추가: {d} {names.get(k, k)}" for d, k in sorted(new_set - old_set) if d >= today.isoformat()]
+    lines += [f"- 삭제: {d} {names.get(k, k)}" for d, k in sorted(old_set - new_set) if d >= today.isoformat()]
+    open('changes.txt', 'w', encoding='utf-8').write('\n'.join(lines))
     data['events'] = ev
     data['checked'] = today.isoformat()
     if after != before:

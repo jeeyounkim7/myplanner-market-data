@@ -23,7 +23,7 @@ jobs:
         run: |
           git config user.name "myplanner-bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          CHANGED=$(git diff -U0 data/market.json | grep -E '^[+-] *\{"d"' | head -40 || true)
+          CHANGED=$(head -40 changes.txt 2>/dev/null || true)
           echo "changed<<EOF" >> $GITHUB_OUTPUT; echo "$CHANGED" >> $GITHUB_OUTPUT; echo "EOF" >> $GITHUB_OUTPUT
           git add data/market.json
           git commit -m "주식 일정 확인 $(date -u +%Y-%m-%d)" || echo "변경 없음"
