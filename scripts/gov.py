@@ -76,8 +76,12 @@ def category(title, text, default=""):
     return "생활"
 
 
+KEEP_DAYS = 30   # 마감 후 30일까지는 '마감' 표시로 남겨둔다
+CUT = (TODAY - timedelta(days=KEEP_DAYS)).isoformat()
+
+
 def alive(d):
-    return not d or d >= TODAY.isoformat()
+    return not d or d >= CUT
 
 
 def fetch_bizinfo():
@@ -153,7 +157,7 @@ def fetch_bojo24():
              "u": it.get("상세조회URL") or f"https://www.gov.kr/portal/rcvfvrSvc/dtlEx/{sid}"}
         d = deadline(per_t)
         if d:
-            if d >= TODAY.isoformat() and d <= (TODAY + timedelta(days=400)).isoformat():
+            if CUT <= d <= (TODAY + timedelta(days=400)).isoformat():
                 x["d"] = d
                 dated.append(x)
             continue
@@ -187,6 +191,9 @@ def main():
             errs.append(name)
             print(f"{name} 실패, 지난 목록 {len(got)}건 사용: {mask(e)}"[:400], file=sys.stderr)
         items += got
+    for name, lst in old.items():   # 목록에서 빠졌어도 마감 후 30일 안이면 남긴다
+        ids = {x["i"] for x in items}
+        items += [x for x in lst if x.get("d") and x["d"] < TODAY.isoformat() and alive(x["d"]) and x["i"] not in ids]
     if not ok:
         print("모든 곳에서 가져오지 못했어요", file=sys.stderr)
         sys.exit(1)
@@ -197,7 +204,9 @@ def main():
             continue
         seen.add(x["i"]); seen.add(k)
         uniq.append(x)
-    uniq.sort(key=lambda x: (x["d"] == "", x["d"], x["t"]))
+    t0 = TODAY.isoformat()
+    uniq.sort(key=lambda x: (2 if x["d"] and x["d"] < t0 else 1 if not x["d"] else 0,
+                             x["d"] if not x["d"] or x["d"] >= t0 else "~" + str(99999999 - int(x["d"].replace("-", ""))), x["t"]))
     data = {"v": 1, "updated": datetime.now(KST).strftime("%Y-%m-%dT%H:%M"), "cats": CATS,
             "items": uniq, "errors": errs}
     with open(OUT, "w", encoding="utf-8") as f:
