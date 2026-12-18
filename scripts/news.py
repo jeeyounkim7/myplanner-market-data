@@ -15,7 +15,8 @@ URL = "https://naverapihub.apigw.ntruss.com/search/v1/news"
 OUT = os.path.join(os.path.dirname(__file__), "..", "data", "news.json")
 
 TABS = {
-    "경제": ["경제", "증시", "코스피", "환율", "금리", "물가", "기업 실적"],
+    "경제·국내": ["경제", "증시", "코스피", "환율", "금리", "물가", "기업 실적"],
+    "경제·국제": ["뉴욕증시", "미국 연준", "국제유가", "관세", "중국 경제", "일본 경제", "미국 경제", "글로벌 경제"],
     "사회": ["사회", "사건", "사고", "경찰", "검찰", "법원", "화재"],
     "부동산": ["부동산", "아파트", "집값", "전세", "분양", "청약"],
     "생활": ["생활", "날씨", "건강", "여행", "소비자", "교통"],
@@ -111,7 +112,7 @@ def call(q, cid, sec):
         time.sleep(2)
 
 
-def build_tab(words, cid, sec, now):
+def build_tab(words, cid, sec, now, raw=False):
     seen, arts = set(), []
     for w in words:
         for it in call(w, cid, sec):
@@ -162,6 +163,8 @@ def build_tab(words, cid, sec, now):
         out.append((score, {"t": r["t"], "s": r["s"], "u": r["u"], "d": r["d"].strftime("%Y-%m-%dT%H:%M"),
                             "n": len(g) - 1}))
     out.sort(key=lambda x: -x[0])
+    if raw:
+        return out
     return [x[1] for x in out[:PER_TAB]]
 
 
@@ -171,9 +174,20 @@ def main():
         raise SystemExit("NAVER_CLIENT_ID / NAVER_CLIENT_SECRET이 비어 있어요.")
     now = datetime.now(KST)
     tabs = {}
+    rawd = {}
     for name, words in TABS.items():
-        tabs[name] = build_tab(words, cid, sec, now)
+        rawd[name] = build_tab(words, cid, sec, now, raw=True)
+        tabs[name] = [x[1] for x in rawd[name][:PER_TAB]]
         print(name, len(tabs[name]), file=sys.stderr)
+    # 경제(종합): 국내와 국제를 점수 순으로 섞는다. 국제는 국내보다 기사 수가 적어 점수를 조금 올려준다.
+    mix, seen = [], set()
+    for sc, it in sorted(rawd["경제·국내"] + [(sc + 2, it) for sc, it in rawd["경제·국제"]], key=lambda x: -x[0]):
+        k = norm(it["t"])[:20]
+        if it["u"] in seen or k in seen:
+            continue
+        seen.add(it["u"]); seen.add(k)
+        mix.append(it)
+    tabs["경제"] = mix[:PER_TAB]
     if sum(len(v) for v in tabs.values()) < 20:
         raise SystemExit("뉴스를 거의 못 가져왔어요. 예전 파일을 그대로 둡니다.")
     data = {"updated": now.strftime("%Y-%m-%dT%H:%M"), "tabs": tabs}
