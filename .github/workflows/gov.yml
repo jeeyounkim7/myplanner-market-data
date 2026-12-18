@@ -1,0 +1,44 @@
+name: 정부지원 업데이트
+on:
+  schedule:
+    - cron: '20 21 * * *'   # 매일 한국시간 오전 6:20
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: data-push
+  cancel-in-progress: false
+jobs:
+  gov:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 지원사업 모으기
+        id: run
+        continue-on-error: true
+        env:
+          DATA_GO_KEY: ${{ secrets.DATA_GO_KEY }}
+          BIZINFO_KEY: ${{ secrets.BIZINFO_KEY }}
+        run: python3 scripts/gov.py
+      - name: 저장
+        if: steps.run.outcome == 'success'
+        run: |
+          git config user.name "myplanner-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/gov.json
+          git commit -q -m "정부지원 $(TZ=Asia/Seoul date +%m-%d)" || exit 0
+          for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
+      - name: 이메일 알림 (실패했을 때, 하루 한 번만)
+        if: steps.run.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="⚠️ 정부지원 가져오기 실패 ($(TZ=Asia/Seoul date +%Y-%m-%d))"
+          if [ -z "$(gh issue list --state open --search "$T in:title" --json number -q '.[0].number')" ]; then
+            gh issue create --title "$T" --body "보조금24·기업마당·K-Startup 모두에서 지원사업을 가져오지 못했어요. 앱에는 마지막으로 받은 목록이 그대로 보여요. Claude에게 '정부지원 알림 왔어, 고쳐줘'라고 말해 주세요. 실행 기록: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+          exit 1
