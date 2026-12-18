@@ -22,6 +22,8 @@ TABS = {
     "생활": ["생활", "날씨", "건강", "여행", "소비자", "교통"],
 }
 PER_TAB = 30
+FOREIGN = re.compile(r"美|中|日|英|獨|뉴욕|나스닥|다우|S&P|연준|파월|일본|중국|미국|유럽|ECB|엔화|위안|대만|홍콩|베트남|인도|영국|독일|프랑스")
+DOMESTIC = re.compile(r"코스피|코스닥|국내|한국|한은|원화|원·달러|원/달러|정부|서울")
 HOURS = 24
 
 OUTLETS = {
@@ -177,6 +179,8 @@ def main():
     rawd = {}
     for name, words in TABS.items():
         rawd[name] = build_tab(words, cid, sec, now, raw=True)
+        if name == "경제·국내":   # 해외 소식이 국내에 섞이지 않게 (코스피·한국 등 국내 단어가 있으면 남김)
+            rawd[name] = [x for x in rawd[name] if not (FOREIGN.search(x[1]["t"]) and not DOMESTIC.search(x[1]["t"]))]
         tabs[name] = [x[1] for x in rawd[name][:PER_TAB]]
         print(name, len(tabs[name]), file=sys.stderr)
     # 경제(종합): 국내와 국제를 점수 순으로 섞는다. 국제는 국내보다 기사 수가 적어 점수를 조금 올려준다.
