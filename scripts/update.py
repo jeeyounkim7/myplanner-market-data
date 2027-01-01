@@ -39,6 +39,10 @@ def plus1(s):
     return (dt.date.fromisoformat(s) + dt.timedelta(days=1)).isoformat()
 
 
+# 연준이 '금리 결정 없이 전략만 논의'한다고 발표한 회의 (미국 날짜, 둘째 날). 출처: federalreserve.gov 2026-11-12 보도자료
+NO_DECISION = {'2027-10-27'}
+
+
 def fomc(src=None):
     """연준 FOMC: 둘째 날(미국 동부 오후 2시) 발표 → 한국은 다음날 새벽. 한국 날짜로 저장."""
     t = text(src or get('https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm'))
@@ -58,7 +62,10 @@ def fomc(src=None):
                 us = iso(y, mm, day)
             except ValueError:
                 continue
-            out.append({'d': plus1(us), 'k': 'fomc', 'm': f'미국 {us[5:7].lstrip("0")}/{us[8:].lstrip("0")} 오후 2시(동부) 발표 → 한국 새벽'})
+            if us in NO_DECISION:
+                out.append({'d': plus1(us), 'k': 'fomc', 'm': f'미국 {us[5:7].lstrip("0")}/{us[8:].lstrip("0")} 전략 회의 (금리 결정 발표 없음)'})
+            else:
+                out.append({'d': plus1(us), 'k': 'fomc', 'm': f'미국 {us[5:7].lstrip("0")}/{us[8:].lstrip("0")} 오후 2시(동부) 발표 → 한국 새벽'})
     return out
 
 
